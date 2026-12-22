@@ -519,3 +519,24 @@ body {
   .guard-img { width: 55px; height: 70px; }
   .player-token { width: 40px; height: 50px; }
 }
+
+/* Level play on short landscape screens (e.g. iPad 1180x820): fit the 3D view,
+   both touch sticks and Skip on screen with no page scrolling. Portrait unchanged. */
+@media (orientation: landscape) and (max-height: 900px) {
+  #game-container { padding-top: 8px; padding-bottom: 8px; }
+  #hud { padding: 6px 20px; margin-bottom: 6px; }
+  .progress-bar { margin-bottom: 6px; }
+  #level-content .level-header { padding: 8px 24px 0; align-items: center; }
+  #level-content .level-header .char-portrait { width: 52px; height: 66px; }
+  /* Show only the first narrative line, whole: the box ends in the gap before the
+     next line (lines are split by <br><br>), so no line is cut in half. Rest stays readable in portrait. */
+  #level-content .narrative {
+    padding: 4px 24px; font-size: 0.92rem; line-height: 1.4;
+    max-height: calc(1.4em + 8px); overflow: hidden;
+  }
+  #level-content #phaser-container {
+    height: clamp(300px, calc(100vh - 320px), 520px) !important;
+    margin: 6px 0 6px !important;
+  }
+  #level-content #phaser-container + #interact-panel + div { padding-bottom: 4px !important; }
+}
