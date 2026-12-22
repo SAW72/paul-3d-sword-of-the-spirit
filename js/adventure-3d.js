@@ -17,6 +17,8 @@
   let holdStartedAt = 0;
   let catchCooldown = 0;
   let playerFill = null;
+  let solidStalls = [];
+  const PLAYER_RADIUS = 0.38;
   // Open +Z pocket between the first stall and the second guard's lane.
   // The old spot (x 60.6, beside the gate) sat inside the third guard's patrol,
   // so a wall hug that drifted off z=4.2 saw the label and died before the prompt.
@@ -126,6 +128,29 @@
     }
   };
 
+  // Touch devices get tap wording; desktop keeps the keyboard hint.
+  function isTouchPlay() {
+    return !!((window.PaulMobile && window.PaulMobile.isTouch && window.PaulMobile.isTouch()) ||
+      ('ontouchstart' in window) || (navigator.maxTouchPoints > 0));
+  }
+  function touchWording(text) {
+    if (!text || !isTouchPlay()) return text;
+    return text
+      .replace('along the left wall, press E to pick it up and E again to place it.',
+        'along the left wall, tap Pick up to take it and tap Place to put it down.')
+      .replace('HOLDING THE WATER JAR IN YOUR HANDS — press E to place it',
+        'HOLDING THE WATER JAR IN YOUR HANDS. Tap Place to put it down.')
+      .replace('E or Pick up — grab the water jar', 'Tap Pick up to grab the water jar');
+  }
+  function levelStatusHTML(levelNum) {
+    const cfg = LEVELS[levelNum];
+    return '<b style="color:#e8c547">Level ' + levelNum + ': ' + cfg.name + '</b><br>' +
+      touchWording(cfg.objective) + '<br>' +
+      '<span style="opacity:0.85">' + (isTouchPlay()
+        ? 'Left stick to move • LOOK pad or drag to look'
+        : 'Click/tap view • WASD or left stick • Mouse / LOOK pad') + '</span>';
+  }
+
   function startAdventure3D(levelNum, containerId, cbs) {
     destroyAdventure3D();
     currentLevel = levelNum;
@@ -168,6 +193,7 @@
     container.style.position = 'relative';
     container.appendChild(ui);
     statusEl = document.getElementById('adv-status');
+    if (statusEl) statusEl.innerHTML = levelStatusHTML(levelNum);
     livesEl = document.getElementById('adv-lives');
     carryHintEl = document.getElementById('adv-carry-hint');
     carryBtn = document.getElementById('adv-carry-btn');
@@ -407,6 +433,7 @@
     const woodMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.85 });
 
     hideZones = [];
+    solidStalls = [];
     if (cfg.hide || cfg.theme === 'day' || cfg.theme === 'market') {
       const props = [
         { x: 10, z: 3.5 }, { x: 22, z: -3.3 }, { x: 34, z: 3.4 }, { x: 46, z: -3.2 }
@@ -418,6 +445,8 @@
         box.receiveShadow = true;
         scene.add(box);
         if (cfg.hide) hideZones.push({ x: p.x, z: p.z, rx: 2.0, rz: 1.6 });
+        // Level 1 stalls are solid (box 3.2 x 2.0 plus the slightly wider canopy 3.8 x 2.4).
+        if (cfg.hide && currentLevel === 1) solidStalls.push({ x: p.x, z: p.z, hx: 1.6, hz: 1.0, top: 2.76 });
         // canopy
         const can = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.12, 2.4),
           new THREE.MeshStandardMaterial({ color: 0x6a4520 }));
@@ -733,12 +762,40 @@
     window.PaulCharacters.updateWalk(playerMesh, dt, moving, SPEED);
   }
 
+  // Push a circle (x, z, r) out of every solid stall. Returns true if it moved.
+  function pushOutOfStalls(p, r) {
+    let moved = false;
+    for (let i = 0; i < solidStalls.length; i++) {
+      const s = solidStalls[i];
+      const ex = s.hx + r, ez = s.hz + r;
+      const dx = p.x - s.x, dz = p.z - s.z;
+      if (Math.abs(dx) >= ex || Math.abs(dz) >= ez) continue;
+      let px = ex - Math.abs(dx), pz = ez - Math.abs(dz);
+      // The side walls stop the player at z = +/-4.2, inside the stall's back side,
+      // so never push out through the back: slide the player out along the alley instead.
+      const outZ = s.z + (dz >= 0 ? ez : -ez);
+      if (Math.abs(outZ) > 4.2) pz = Infinity;
+      if (px < pz) p.x = s.x + (dx >= 0 ? ex : -ex);
+      else p.z = s.z + (dz >= 0 ? ez : -ez);
+      moved = true;
+    }
+    return moved;
+  }
+  function insideStall(x, y, z, m) {
+    return solidStalls.some(s => Math.abs(x - s.x) < s.hx + m && Math.abs(z - s.z) < s.hz + m && y < s.top + m);
+  }
+
   function parkPlayer(x, z) {
     const cfg = LEVELS[currentLevel] || LEVELS[1];
     if (!isFinite(x)) x = cfg.start.x;
     if (!isFinite(z)) z = cfg.start.z;
     playerPos.x = Math.max(1, Math.min(72, x));
     playerPos.z = Math.max(-4.2, Math.min(4.2, z));
+    if (solidStalls.length) {
+      pushOutOfStalls(playerPos, PLAYER_RADIUS);
+      playerPos.x = Math.max(1, Math.min(72, playerPos.x));
+      playerPos.z = Math.max(-4.2, Math.min(4.2, playerPos.z));
+    }
     const cy = playerMesh && playerMesh.userData ? playerMesh.userData.centerY : 1.55;
     playerPos.y = isFinite(cy) ? cy : 1.55;
     if (playerMesh) playerMesh.position.copy(playerPos);
@@ -786,7 +843,7 @@
     }
     if (carryHintEl) {
       carryHintEl.style.display = result.hint ? 'block' : 'none';
-      carryHintEl.textContent = result.hint || '';
+      carryHintEl.textContent = touchWording(result.hint || '');
     }
     if (carryBtn) {
       const show = result.phase === 'holding' || result.phase === 'placing' || result.phase === 'reaching' || inRange;
@@ -849,6 +906,7 @@
     const desired = new THREE.Vector3().copy(playerPos).add(offset);
     if (close) desired.z = Math.max(-4.7, Math.min(4.7, desired.z));
     camera.position.lerp(desired, 0.14);
+    if (solidStalls.length) keepCameraOutOfStalls();
     camera.lookAt(playerPos.x, playerPos.y + (close ? 0.82 : 0.45), playerPos.z);
     if (playerFill) {
       playerFill.position.set(
@@ -863,6 +921,24 @@
         if (g.mesh) window.PaulCharacters.presentHead(g.mesh, camera);
       });
     }
+  }
+
+  function keepCameraOutOfStalls() {
+    const m = 0.25;
+    if (!insideStall(camera.position.x, camera.position.y, camera.position.z, m)) return;
+    const target = new THREE.Vector3(playerPos.x, playerPos.y + 0.82, playerPos.z);
+    const from = camera.position.clone();
+    // walk from the camera toward the player; take the first point outside every stall
+    for (let t = 0.05; t <= 1.0001; t += 0.05) {
+      const p = from.clone().lerp(target, t);
+      if (!insideStall(p.x, p.y, p.z, m)) {
+        // if the player is right against a stall, stop a little short of the head
+        camera.position.copy(p);
+        return;
+      }
+    }
+    // last resort: lift the camera above the stall roof
+    camera.position.y = 2.8 + m + 0.05;
   }
 
   function updateGuards(dt) {
@@ -892,6 +968,10 @@
       if (window.PaulSFX && !playerMesh.userData.wasHidden) window.PaulSFX.hide();
       playerMesh.userData.wasHidden = true;
     } else if (playerMesh) {
+      if (playerMesh.userData.wasHidden && statusEl && !gameWon && !frozen &&
+          /Hidden/.test(statusEl.textContent || '')) {
+        statusEl.innerHTML = levelStatusHTML(currentLevel);
+      }
       playerMesh.userData.wasHidden = false;
     }
   }
@@ -905,7 +985,9 @@
       const dx = playerPos.x - g.mesh.position.x;
       const dz = playerPos.z - g.mesh.position.z;
       const dist = Math.sqrt(dx * dx + dz * dz);
-      if (dist >= 2.0) continue;
+      // Level 1: a guard notices anyone within 2.0 along the alley, on either side wall too.
+      // Stalls still hide the player (isHidden returns early above), so waiting at a stall stays safe.
+      if (currentLevel === 1 ? Math.abs(dx) >= 2.0 : dist >= 2.0) continue;
       catchCooldown = 1.4;
       lives--;
       if (livesEl) livesEl.textContent = '❤️ ' + lives;
@@ -987,6 +1069,21 @@
     if (window.PaulMobile) window.PaulMobile.remove();
     if (window.PaulSFX) try { window.PaulSFX.ambientStop(); } catch(e){}
   }
+
+  // Read-only snapshot for the automated Level 1 tests (tests/level1). Does not change play.
+  window.__adventure3DDebug = function () {
+    if (!playerPos || !camera) return null;
+    let opacity = null;
+    if (playerMesh) playerMesh.traverse(m => { if (opacity === null && m.isMesh && m.material && !m.material.userData.isFace) opacity = m.material.opacity; });
+    return {
+      level: currentLevel,
+      player: { x: playerPos.x, z: playerPos.z },
+      camera: { x: camera.position.x, y: camera.position.y, z: camera.position.z },
+      yaw: yaw, hidden: isHidden, lives: lives, opacity: opacity,
+      stalls: solidStalls.map(s => ({ x: s.x, z: s.z, hx: s.hx, hz: s.hz, top: s.top })),
+      guards: npcs.filter(g => g.type === 'guard' && g.mesh).map(g => ({ x: g.mesh.position.x, z: g.mesh.position.z }))
+    };
+  };
 
   window.startAdventure3D = startAdventure3D;
   window.destroyAdventure3D = destroyAdventure3D;
