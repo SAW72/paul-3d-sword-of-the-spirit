@@ -1,5 +1,5 @@
 /* PAUL-3D-SWORD-2026 service worker — offline cache */
-const CACHE = 'paul-3d-sword-v9';
+const CACHE = 'paul-3d-sword-v10';
 const ASSETS = [
   './',
   './index.html',
