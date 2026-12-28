@@ -2,12 +2,14 @@
 import { open, begin, sleep, startLevel1, snap, walkTo, rect, tap, results } from './common.mjs';
 const R = results();
 const flat = (s) => s.replace(/\n/g, ' | ');
-const texts = (c) => c.ev(`(()=>{const g=id=>{const e=document.getElementById(id);return e?e.innerText:''};const h=document.getElementById('adv-carry-hint');return {status:g('adv-status'),hint:h&&getComputedStyle(h).display!=='none'?h.textContent:''}})()`);
+const texts = (c) => c.ev(`(()=>{const g=id=>{const e=document.getElementById(id);return e?e.innerText:''};const h=document.getElementById('adv-carry-hint');const n=document.querySelector('#level-content .narrative');return {status:g('adv-status'),hint:h&&getComputedStyle(h).display!=='none'?h.textContent:'',narrative:n?n.innerText:''}})()`);
 {
   const { c, D } = await startLevel1(820, 1180);
   let t = await texts(c);
   R.check('touch: level objective has no "press E"', !/press E/i.test(t.status), flat(t.status));
   R.check('touch: level objective mentions tap / Pick up', /tap|Pick up/i.test(t.status), flat(t.status));
+  R.check('touch: narrative has no "press E"', !/press E/i.test(t.narrative), flat(t.narrative));
+  R.check('touch: narrative mentions tap Pick up and tap Place', /tap Pick up/.test(t.narrative) && /tap Place/.test(t.narrative), flat(t.narrative));
   await walkTo(c, D, 25.5, 3.9, 1.0, 40000);
   await sleep(800);
   t = await texts(c);
@@ -28,5 +30,6 @@ const texts = (c) => c.ev(`(()=>{const g=id=>{const e=document.getElementById(id
   const touch = await c.ev(`('ontouchstart' in window) || navigator.maxTouchPoints > 0`);
   R.check('desktop: emulated as non-touch', !touch, { touch });
   R.check('desktop: objective still says "press E"', /press E/.test(t.status), flat(t.status));
+  R.check('desktop: narrative still says "press E"', /press E/.test(t.narrative), flat(t.narrative));
   R.finish(c);
 }

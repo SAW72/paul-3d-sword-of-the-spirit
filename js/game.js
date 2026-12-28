@@ -307,6 +307,21 @@ function renderMatchInto(container, lvl) {
   showNext();
 }
 
+// Touch devices get tap wording in the Level 1 story narrative; desktop keeps the keyboard hint.
+function isTouchPlay() {
+  return !!((window.PaulMobile && window.PaulMobile.isTouch && window.PaulMobile.isTouch()) ||
+    ('ontouchstart' in window) || (navigator.maxTouchPoints > 0));
+}
+
+function levelNarrativeHTML(lvl) {
+  const intro = lvl && lvl.intro ? lvl.intro : '';
+  if (!lvl || lvl.id !== 1 || !isTouchPlay()) return intro;
+  return intro.replace(
+    'press <strong>E</strong> (or Pick up) to grab it, then <strong>E</strong> again to place it.',
+    'tap Pick up to grab it, then tap Place to put it down.'
+  );
+}
+
 function launch3DLevel(num) {
   const content = $('#level-content');
   const lvl = levels[num - 1];
@@ -319,7 +334,7 @@ function launch3DLevel(num) {
         <span class="diff-badge">${lvl.difficulty} • FULL 3D</span>
       </div>
     </div>
-    <div class="narrative" style="padding-bottom:8px;">${lvl.intro}</div>
+    <div class="narrative" style="padding-bottom:8px;">${levelNarrativeHTML(lvl)}</div>
     <div id="phaser-container" style="width:100%;height:520px;border-radius:12px;overflow:hidden;border:2px solid rgba(232,197,71,0.4);margin:8px 0 12px;background:#050408;position:relative;"></div>
     <div id="interact-panel" style="display:none;padding:0 16px 20px;"></div>
     <div style="text-align:center;padding-bottom:12px;">
@@ -387,7 +402,7 @@ function skip3DLevel() {
         <span class="diff-badge">${lvl.difficulty}</span>
       </div>
     </div>
-    <div class="narrative">${lvl.intro}</div>
+    <div class="narrative">${levelNarrativeHTML(lvl)}</div>
   `;
   if (lvl.type === 'choice') renderChoice(content, lvl);
   else if (lvl.type === 'verse' || lvl.type === 'final') renderVerse(content, lvl);
@@ -523,7 +538,7 @@ function loadLevel(num) {
   if (lvl.scene) {
     headerHTML += `<img src="${scenes[lvl.scene]}" alt="Scene" class="scene-image" />`;
   }
-  headerHTML += `<div class="narrative">${lvl.intro}</div>`;
+  headerHTML += `<div class="narrative">${levelNarrativeHTML(lvl)}</div>`;
   content.innerHTML = headerHTML;
 
   if (lvl.type === 'stealth') renderStealth(content, lvl);
@@ -694,7 +709,7 @@ function renderMatch(container, lvl) {
           <span class="diff-badge">${lvl.difficulty}</span>
         </div>
       </div>
-      <div class="narrative">${lvl.intro}</div>
+      <div class="narrative">${levelNarrativeHTML(lvl)}</div>
       <div class="verse-box">Letter: <strong>${pair.letter}</strong><br>What is its core theme?</div>
       <div class="choices" id="theme-choices"></div>
     `;
